@@ -4264,6 +4264,8 @@ function enemiesList() {
 function damage(e, dmg) {
   e.hp -= dmg;
   e.flash = 0.12;
+  // Recent hits keep a Hall's alarm up between swings. The server flag can hold it longer.
+  if (e.type === 'hall' && e.hp > 0) e.atkUntil = S.t + 3.2;
   if (e.type === 'hall' && e.owner === 'rival' && e.zoneId && !e._atkPing) {
     e._atkPing = true;
     zoneAct('attack', e.zoneId);
@@ -7463,6 +7465,101 @@ function drawDemoMark(b) {
   if ((b.demoProg || 0) > 0) bar(b.x, b.y + 12, 40, b.demoProg, '#e15a4a');
   else if (!busy) { /* the red X is the mark — no extra text bubble */ }
 }
+let reduceMotionQuery = null;
+function prefersReducedMotion() {
+  if (!reduceMotionQuery && typeof matchMedia === 'function') reduceMotionQuery = matchMedia('(prefers-reduced-motion: reduce)');
+  return !!(reduceMotionQuery && reduceMotionQuery.matches);
+}
+function zoneForHall(b) {
+  if (!b || !WORLD.zones || !WORLD.zones.size) return null;
+  if (b.zoneId) {
+    const z = WORLD.zones.get(b.zoneId);
+    if (z) return z;
+  }
+  const me = myKingdomId();
+  if (!me || b.region < 1) return null;
+  return WORLD.zones.get(zoneKey(me, b.region)) || null;
+}
+function hallUnderAttack(b) {
+  if (!b || b.type !== 'hall' || b.built < 1 || !(b.hp > 0)) return false;
+  if (b.underAttack) return true;
+  if (b.atkUntil && S.t < b.atkUntil) return true;
+  const z = zoneForHall(b);
+  return !!(z && z.underAttack);
+}
+// cssPx is the on-screen stroke. The view transform already includes scale, so convert back to world units.
+function pulseLine(cssPx) {
+  const s = scale > 0.35 ? scale : 0.35;
+  return cssPx / s;
+}
+function strokePulse(x, y, rx, ry, col, css, alpha) {
+  ctx.globalAlpha = alpha;
+  ctx.beginPath();
+  ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(42,28,16,.78)';
+  ctx.lineWidth = pulseLine(css + 1.8);
+  ctx.stroke();
+  ctx.strokeStyle = col;
+  ctx.lineWidth = pulseLine(css);
+  ctx.stroke();
+}
+// urgent false: contested banner, slow gold. urgent true: Hall attack, faster coral.
+// Two traveling rings plus one steady ring. No particles and no per-frame allocations.
+function drawStatePulse(x, y, urgent) {
+  const t = S.t || 0;
+  const hot = urgent ? '#ff8d7a' : '#f0c14a';
+  const deep = urgent ? '#e15a4a' : '#e8a83a';
+  // Wide enough that the stroke stays outside the health bar (banner bar is 48 wide, Hall bar is 36).
+  const rx0 = urgent ? 46 : 52;
+  const ry0 = urgent ? 17 : 16;
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  if (prefersReducedMotion()) {
+    const a = urgent ? 0.92 : 0.84;
+    strokePulse(x, y, rx0, ry0, deep, urgent ? 3.4 : 2.8, a);
+    strokePulse(x, y, rx0 + (urgent ? 14 : 10), ry0 + (urgent ? 5 : 3), hot, urgent ? 2.4 : 1.9, a * 0.85);
+    ctx.restore();
+    return;
+  }
+  const steady = urgent ? (0.82 + Math.sin(t * 6.4) * 0.16) : (0.72 + Math.sin(t * 2.2) * 0.14);
+  strokePulse(x, y, rx0, ry0, deep, urgent ? 3.4 : 2.8, steady);
+  const period = urgent ? 0.85 : 1.9;
+  const reach = urgent ? 18 : 22;
+  for (let i = 0; i < 2; i++) {
+    let u = (t / period + i * 0.5) % 1;
+    if (u < 0) u += 1;
+    const grow = u * reach;
+    strokePulse(x, y, rx0 + 8 + grow, ry0 + 3 + grow * 0.38, i ? hot : deep, urgent ? 2.7 : 2.2, (1 - u) * (urgent ? 0.92 : 0.7));
+  }
+  if (urgent) {
+    const spin = t * 2.2;
+    const tr = rx0 + 6;
+    ctx.lineCap = 'round';
+    ctx.lineWidth = pulseLine(2.6);
+    for (let i = 0; i < 4; i++) {
+      const a = spin + i * 1.5707963267948966;
+      const px = x + Math.cos(a) * tr;
+      const py = y + Math.sin(a) * (ry0 + 3);
+      const ox = Math.cos(a) * 8;
+      const oy = Math.sin(a) * 3.4;
+      ctx.globalAlpha = 0.9;
+      ctx.strokeStyle = 'rgba(42,28,16,.78)';
+      ctx.beginPath();
+      ctx.moveTo(px - ox * 0.15, py - oy * 0.15);
+      ctx.lineTo(px + ox, py + oy);
+      ctx.stroke();
+      ctx.strokeStyle = '#ff8d7a';
+      ctx.lineWidth = pulseLine(1.7);
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(px + ox, py + oy);
+      ctx.stroke();
+      ctx.lineWidth = pulseLine(2.6);
+    }
+  }
+  ctx.restore();
+}
 function drawBuilding(b) {
   if (b.built < 1) return drawScaffold(b);
   if (b.tool) return drawStand(b);
@@ -7506,7 +7603,10 @@ function drawBuilding(b) {
     ctx.stroke();
   }
   flashAt(b.x, b.y - 12, b.r * 0.7, b.r * 0.8, b.flash);
-  if (b.hp < b.max) bar(b.x, b.y + 8, 36, b.hp / b.max, pale ? '#7dce6a' : '#e2a23a');
+  const hallAlarm = b.type === 'hall' && hallUnderAttack(b);
+  if (hallAlarm) drawStatePulse(b.x, b.y + 4, true);
+  // The bar paints after the rings so an attack pulse cannot cover Hall HP.
+  if (b.hp < b.max || hallAlarm) bar(b.x, b.y + 8, 36, b.hp / b.max, pale ? '#7dce6a' : '#e2a23a');
   if (b.upgGroup && b.upgGroup.prog > 0) bar(b.x, b.y + 16, 36, b.upgGroup.prog, '#8fd06a');
   if (b.demo) drawDemoMark(b);
 }
@@ -7570,14 +7670,7 @@ function drawCore(k) {
     drawFlag(x + 1.3, y - 38, 16, 10, Math.sin(S.t * 3.4 + y), flagCol, false);
     disc(ctx, x, y - 40, 2.1, '#f0c14a');
     flameAt(x - 10, y - 4, false, x);
-    if (k.contested) {
-      ctx.save();
-      ctx.globalAlpha = 0.45 + Math.sin(S.t * 3.2) * 0.2;
-      ctx.strokeStyle = '#f0c14a';
-      ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.ellipse(x, y + 2, 22 + Math.sin(S.t * 2.4) * 3, 9, 0, 0, Math.PI * 2); ctx.stroke();
-      ctx.restore();
-    }
+    if (k.contested) drawStatePulse(x, y + 2, false);
   }
   flashAt(x, y - 16, 12, 16, k.flash);
   bar(x, y + 12, 48, k.hp / k.max, '#5b93e0');
@@ -8530,7 +8623,15 @@ window.__bc = {
     };
   },
   kingdomColor, worldFromLocal, localFromWorld, zoneKey, publishHomeZones, applyServerZone, seedZone,
-  plantWorldBanner, completeWorldClaim, isWorldClaimable, takeZoneFromHall, owningZoneAt, zoneHasHall, hallOf,
+  plantWorldBanner, completeWorldClaim, isWorldClaimable, takeZoneFromHall, owningZoneAt, zoneHasHall, hallOf, hallUnderAttack,
+  markHallAttack(id, on) {
+    const b = id && id.type ? id : buildingById(id);
+    if (!b || b.type !== 'hall') return false;
+    const hold = on !== false;
+    b.underAttack = hold;
+    if (!hold) b.atkUntil = 0;
+    return hallUnderAttack(b);
+  },
   setFakeGeo(lat, lon) { CLOUD.fakeGeo = (lat == null ? null : { lat, lon }); },
   forceGeoDenied(v) { CLOUD.forceGeoDenied = !!v; },
   get apiBase() { return apiBase(); },
