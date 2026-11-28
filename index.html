@@ -1,3 +1,8 @@
+---
+layout: none
+---
+{% assign asset_v = site.github.build_revision | append: '' %}
+{% if asset_v == '' %}{% assign asset_v = site.time | date: '%s' %}{% endif %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -6,9 +11,11 @@
 <meta name="theme-color" content="#241910">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
+<meta name="bc-build" content="{{ asset_v }}">
 <title>Boundless Crown — prototype</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='8' fill='%23241910'/%3E%3Cpath fill='%23f0c14a' d='M3 12.2 4.2 6.2 8 9.1 11.8 6.2 13 12.2z'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=29">
+<!-- Pages fills asset_v with the commit SHA when it publishes. Leave this tag in place. -->
+<link rel="stylesheet" href="style.css?v={{ asset_v }}">
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden">
@@ -228,6 +235,7 @@
     <button id="btnChallenge" type="button">Challenge</button>
     <p class="mode-desc">Survive 20 nights. Pick curses and blessings, then chase a high score.</p>
   </div>
+  <p class="build-id" id="buildId" hidden></p>
 </div>
 <div id="loadout" hidden>
   <div class="loadout-sheet">
@@ -321,6 +329,24 @@
     <div id="inspectActions"></div>
   </div>
 </div>
-<script src="game.js?v=29"></script>
+<script src="game.js?v={{ asset_v }}"></script>
+<script>
+(function () {
+  var node = document.querySelector('script[src*="game.js"]');
+  var src = node ? (node.getAttribute('src') || '') : '';
+  var match = /[?&]v=([^&]+)/.exec(src);
+  var v = match ? decodeURIComponent(match[1]) : '';
+  window.__BC_BUILD = v;
+  var label = document.getElementById('buildId');
+  if (!label) return;
+  if (/^[0-9a-f]{7,40}$/i.test(v)) {
+    label.hidden = false;
+    label.textContent = 'Build ' + v.slice(0, 7);
+  } else if (/^[0-9]{9,12}$/.test(v)) {
+    label.hidden = false;
+    label.textContent = 'Build ' + v;
+  }
+})();
+</script>
 </body>
 </html>

@@ -4,6 +4,18 @@ Phone-first, single-page HTML5 canvas prototype (vanilla JS, no build step, no C
 
 **Play:** https://johnsonswork-star.github.io/boundless-crown/  (add `?seed=123` for a repeatable map)
 
+## Publishing the client
+
+GitHub Pages publishes `main` with Jekyll and writes the commit SHA into the `style.css` and `game.js` URLs (`?v=`). A push to `main` publishes a new asset URL, so iPhone and iPad Safari load that build instead of a cached copy of the previous URL. The `{{ asset_v }}` tags in `index.html` stay as they are; the Pages build fills them in. Opening the folder with a local static server still loads the game. On the published site the title screen shows `Build` and the first 7 characters of the SHA. Pull requests run that same Pages build and fail if the stamp is missing.
+
+The Cloudflare Worker in `/server` is separate. Endless API deploys stay a manual free-plan deploy.
+
+### Confirm a fresh build on iPad
+
+1. Wait until the **pages build and deployment** workflow for that commit is green.
+2. In Safari, open `https://johnsonswork-star.github.io/boundless-crown/?fresh=` plus the short SHA (a query you have not used before). That loads the new HTML, and the HTML points at `style.css` and `game.js` with `?v=` set to the full SHA. A home-screen icon added before this change can keep the old page; open the link in Safari, or remove the icon and add it again.
+3. The title card’s bottom line reads `Build` and those 7 characters. They match the commit the Pages workflow built.
+
 ## Modes
 The title screen offers **Endless** and **Challenge**.
 
