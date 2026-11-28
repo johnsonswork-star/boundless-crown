@@ -1,0 +1,52 @@
+# Pull-request bundle check only. This file must not read GitHub Actions
+# secrets and must not deploy. The live deploy is deploy-worker.yml.
+
+name: Check Worker
+
+on:
+  pull_request:
+    paths:
+      - "server/**"
+      - ".github/workflows/deploy-worker.yml"
+      - ".github/workflows/check-worker.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-boundless-crown-worker-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  dry-run:
+    name: Dry-run Worker bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v7.1.0
+        with:
+          node-version: "22"
+
+      - name: Dry-run wrangler deploy
+        working-directory: server
+        env:
+          CI: "true"
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          set -euo pipefail
+          node --version
+          if [ -n "${CLOUDFLARE_API_TOKEN:-}" ] || [ -n "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
+            echo "::error::Dry-run refused because Cloudflare credentials are present in the environment."
+            exit 1
+          fi
+          npx --yes wrangler@4.169.0 deploy --dry-run --config wrangler.toml
