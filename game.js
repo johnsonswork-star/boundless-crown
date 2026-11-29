@@ -4264,8 +4264,11 @@ function enemiesList() {
 function damage(e, dmg) {
   e.hp -= dmg;
   e.flash = 0.12;
-  // Recent hits keep a Hall's alarm up between swings. The server flag can hold it longer.
-  if (e.type === 'hall' && e.hp > 0) e.atkUntil = S.t + 3.2;
+  // The coral alarm is only for your own Hall. A rival or Pale Hall gets a short hit ring instead.
+  if (e.type === 'hall' && e.hp > 0) {
+    if (e.owner === 'player') e.atkUntil = S.t + 3.2;
+    else e.foeFlash = FOE_HIT;
+  }
   if (e.type === 'hall' && e.owner === 'rival' && e.zoneId && !e._atkPing) {
     e._atkPing = true;
     zoneAct('attack', e.zoneId);
@@ -4823,7 +4826,7 @@ function update(dt) {
   for (const f of S.folk) decay(f);
   for (const u of S.undead) decay(u);
   for (const g of S.guardians) decay(g);
-  for (const b of S.buildings) decay(b);
+  for (const b of S.buildings) { decay(b); if (b.foeFlash > 0) b.foeFlash -= dt; }
   for (const r of S.regions) if (r.core) decay(r.core);
   tickOverlapMon(dt);
 
@@ -7480,8 +7483,10 @@ function zoneForHall(b) {
   if (!me || b.region < 1) return null;
   return WORLD.zones.get(zoneKey(me, b.region)) || null;
 }
+const FOE_HIT = 0.28;
 function hallUnderAttack(b) {
-  if (!b || b.type !== 'hall' || b.built < 1 || !(b.hp > 0)) return false;
+  if (!S || S.over) return false;
+  if (!b || b.type !== 'hall' || b.owner !== 'player' || b.built < 1 || !(b.hp > 0)) return false;
   if (b.underAttack) return true;
   if (b.atkUntil && S.t < b.atkUntil) return true;
   const z = zoneForHall(b);
@@ -7503,9 +7508,29 @@ function strokePulse(x, y, rx, ry, col, css, alpha) {
   ctx.lineWidth = pulseLine(css);
   ctx.stroke();
 }
-// urgent false: contested banner, slow gold. urgent true: Hall attack, faster coral.
+function drawFoeHallHit(b) {
+  if (!b || !(b.foeFlash > 0) || !S || S.over) return;
+  const u = 1 - b.foeFlash / FOE_HIT;
+  const k = u < 0 ? 0 : u > 1 ? 1 : u;
+  const alpha = (1 - k) * 0.6;
+  if (alpha < 0.05) return;
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.globalAlpha = alpha;
+  ctx.beginPath();
+  ctx.ellipse(b.x, b.y + 4, 26 + k * 8, 11 + k * 3, 0, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(42,28,16,.55)';
+  ctx.lineWidth = pulseLine(2.1);
+  ctx.stroke();
+  ctx.strokeStyle = '#fff6e0';
+  ctx.lineWidth = pulseLine(1.35);
+  ctx.stroke();
+  ctx.restore();
+}
+// urgent false: contested banner, slow gold. urgent true: your Hall under attack, faster coral.
 // Two traveling rings plus one steady ring. No particles and no per-frame allocations.
 function drawStatePulse(x, y, urgent) {
+  if (!S || S.over) return;
   const t = S.t || 0;
   const hot = urgent ? '#ff8d7a' : '#f0c14a';
   const deep = urgent ? '#e15a4a' : '#e8a83a';
@@ -7605,6 +7630,7 @@ function drawBuilding(b) {
   flashAt(b.x, b.y - 12, b.r * 0.7, b.r * 0.8, b.flash);
   const hallAlarm = b.type === 'hall' && hallUnderAttack(b);
   if (hallAlarm) drawStatePulse(b.x, b.y + 4, true);
+  else if (b.type === 'hall') drawFoeHallHit(b);
   // The bar paints after the rings so an attack pulse cannot cover Hall HP.
   if (b.hp < b.max || hallAlarm) bar(b.x, b.y + 8, 36, b.hp / b.max, pale ? '#7dce6a' : '#e2a23a');
   if (b.upgGroup && b.upgGroup.prog > 0) bar(b.x, b.y + 16, 36, b.upgGroup.prog, '#8fd06a');
