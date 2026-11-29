@@ -1,7 +1,12 @@
 /* Boundless Crown — playable core-loop prototype. Vanilla JS, no deps.
-   Terrain is baked; units and buildings are procedural sprites. No external art. */
+   Terrain is baked; units and buildings are procedural sprites. No external art.
+   Short CC0 sound effects live in audio/. See AUDIO_LICENSES.md. */
 (() => {
 'use strict';
+function sfx(id) {
+  const a = window.BCSfx;
+  if (a) a.play(id);
+}
 const W = 2400, H = 2400, CX = W / 2, CY = H / 2;
 const DAY = 60, NIGHT = 45, CELL = 8, GW = W / CELL, GH = H / CELL;
 const COST = { wall: 4, tower: 12, farm: 8, house: 6, hall: 8 };
@@ -371,7 +376,8 @@ function renderLoadout() {
       }
       btn.addEventListener('click', () => {
         if (!isUnlocked(item)) { toast('Reach night ' + item.unlock + ' in a Challenge run to unlock', 'bad'); return; }
-        if (picked.has(item.id)) picked.delete(item.id); else picked.add(item.id);
+        if (picked.has(item.id)) { picked.delete(item.id); sfx('uiCancel'); }
+        else { picked.add(item.id); sfx('uiConfirm'); }
         renderLoadout();
       });
       el.appendChild(btn);
@@ -1257,6 +1263,7 @@ function plantWorldBanner(zoneId) {
   z._banner = { x: loc.x, y: loc.y, hp, max: hp, contested: true, type: 'core', zoneId: z.id, r: TUNE.bannerR || 18 };
   zoneAct('plant', z.id, { from, bannerHp: hp });
   toast('Banner planted in ' + (z.name || 'this land') + ' — contested! Hold it through the night to capture.', 'good');
+  sfx('zone');
   return { ok: true, id: z.id };
 }
 function completeWorldClaim(z) {
@@ -1275,6 +1282,7 @@ function completeWorldClaim(z) {
   zoneAct('claim', z.id, { buildings: (z.buildings || []) });
   toast((z.name || 'The land') + ' is yours. Build a Hall to lock the claim.', 'good');
   applyServerZone(z);
+  sfx('zone');
   return true;
 }
 function takeZoneFromHall(hall) {
@@ -2112,9 +2120,9 @@ addEventListener('keydown', e => {
   keys[e.key.toLowerCase()] = true;
   if (e.key === 'Escape' && (PUI.inspectId || (S && (S.sel || S.build)))) {
     e.preventDefault();
-    if (PUI.inspectId) closeInspect();
-    else if (S && S.sel) clearSel();
-    else if (S && S.build) setBuild(null);
+    if (PUI.inspectId) { sfx('uiCancel'); closeInspect(); }
+    else if (S && S.sel) { sfx('uiCancel'); clearSel(); }
+    else if (S && S.build) { sfx('uiCancel'); setBuild(null); }
   }
   if (e.key === 'n' && DEBUG) skipPhase();
   if (e.key === ' ' && !e.repeat) dropCoin();
@@ -2128,7 +2136,14 @@ document.addEventListener('contextmenu', e => e.preventDefault());
 $('bar').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || !S || S.over || worldInputBlocked()) return;
   const a = b.dataset.act;
-  if (a === 'build') { if (S.sel) { clearSel(); return; } if (S.build) setBuild(null); else showMenu($('buildMenu').hidden); return; }
+  if (a === 'build') {
+    if (S.sel) { clearSel(); sfx('uiCancel'); return; }
+    if (S.build) { setBuild(null); sfx('uiCancel'); return; }
+    const opening = $('buildMenu').hidden;
+    showMenu(opening);
+    sfx(opening ? 'uiConfirm' : 'uiCancel');
+    return;
+  }
   if (a === 'rally') { showMenu(false); toggleRally(); }
 });
 $('buildMenu').addEventListener('click', e => {
@@ -2140,7 +2155,9 @@ $('buildMenu').addEventListener('click', e => {
     return;
   }
   showMenu(false);
-  if (b.dataset.act !== 'close') setBuild(b.dataset.act); // stays selected for repeat placement
+  if (b.dataset.act === 'close') { sfx('uiCancel'); return; }
+  setBuild(b.dataset.act); // stays selected for repeat placement
+  sfx('uiConfirm');
 });
 const dropBtn = $('btnDrop');
 dropBtn.addEventListener('pointerdown', e => {
@@ -2155,24 +2172,25 @@ for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) dropBtn.ad
 $('btnSkip').hidden = !DEBUG;
 $('btnSkip').addEventListener('click', () => { if (DEBUG) skipPhase(); });
 $('btnRestart').addEventListener('click', () => {
+  sfx('uiConfirm');
   if (!S || S.mode === 'endless') startEndless();
   else newGame({ mode: S.mode });
 });
-$('btnRetry').addEventListener('click', () => startChallenge({ curses: lastChallenge.curses, blessings: lastChallenge.blessings, retry: true }));
-$('btnMenu').addEventListener('click', () => showTitle());
-$('btnEndless').addEventListener('click', () => openAccount());
-$('btnChallenge').addEventListener('click', () => openLoadout());
-$('btnAcctBack').addEventListener('click', () => showTitle());
-$('btnSignIn').addEventListener('click', () => requestSignIn($('acctName').value, $('acctPass').value));
-$('btnSignUp').addEventListener('click', () => requestCreateKingdom());
-if ($('btnNeedRetry')) $('btnNeedRetry').addEventListener('click', () => openAccount());
-if ($('btnNeedChallenge')) $('btnNeedChallenge').addEventListener('click', () => openLoadout());
+$('btnRetry').addEventListener('click', () => { sfx('uiConfirm'); startChallenge({ curses: lastChallenge.curses, blessings: lastChallenge.blessings, retry: true }); });
+$('btnMenu').addEventListener('click', () => { sfx('uiCancel'); showTitle(); });
+$('btnEndless').addEventListener('click', () => { sfx('uiConfirm'); openAccount(); });
+$('btnChallenge').addEventListener('click', () => { sfx('uiConfirm'); openLoadout(); });
+$('btnAcctBack').addEventListener('click', () => { sfx('uiCancel'); showTitle(); });
+$('btnSignIn').addEventListener('click', () => { sfx('uiConfirm'); requestSignIn($('acctName').value, $('acctPass').value); });
+$('btnSignUp').addEventListener('click', () => { sfx('uiConfirm'); requestCreateKingdom(); });
+if ($('btnNeedRetry')) $('btnNeedRetry').addEventListener('click', () => { sfx('uiConfirm'); openAccount(); });
+if ($('btnNeedChallenge')) $('btnNeedChallenge').addEventListener('click', () => { sfx('uiConfirm'); openLoadout(); });
 $('acctPass').addEventListener('keydown', e => { if (e.key === 'Enter') requestSignIn($('acctName').value, $('acctPass').value); });
-$('btnLoadoutBack').addEventListener('click', () => showTitle());
-$('btnStartChallenge').addEventListener('click', () => startChallenge());
-$('btnInspectClose').addEventListener('click', () => closeInspect());
-if ($('btnWorld')) $('btnWorld').addEventListener('click', () => openWorld());
-if ($('btnWorldClose')) $('btnWorldClose').addEventListener('click', () => closeWorld());
+$('btnLoadoutBack').addEventListener('click', () => { sfx('uiCancel'); showTitle(); });
+$('btnStartChallenge').addEventListener('click', () => { sfx('uiConfirm'); startChallenge(); });
+$('btnInspectClose').addEventListener('click', () => { sfx('uiCancel'); closeInspect(); });
+if ($('btnWorld')) $('btnWorld').addEventListener('click', () => { sfx('uiConfirm'); openWorld(); });
+if ($('btnWorldClose')) $('btnWorldClose').addEventListener('click', () => { sfx('uiCancel'); closeWorld(); });
 $('inspectActions').addEventListener('click', e => {
   const btn = e.target.closest('button');
   if (!btn || btn.disabled || !PUI.inspectId) return;
@@ -2244,6 +2262,7 @@ function toggleRally() {
   }
   $('btnRally').classList.toggle('sel', S.rally);
   toast(S.rally ? (n ? `Rally! ${n} archer${n === 1 ? '' : 's'} follow you` : 'Rally: no archers nearby') : 'Archers return to guard duty', S.rally ? 'good' : '');
+  sfx(S.rally ? 'uiConfirm' : 'uiCancel');
 }
 
 function camera() {
@@ -2421,21 +2440,22 @@ function onTap(sx, sy) {
     const hD = hit ? dist(hit, w) - (hit.r || 9) : 1e9;
     if (!hit || bD <= hD + 6) {
       openInspect(bld);
+      sfx('uiConfirm');
       return;
     }
   }
-  if (PUI.inspectId && !(decor && dist(decor, S.monarch) <= (TUNE.clearMarkRange || 170))) { closeInspect(); return; }
+  if (PUI.inspectId && !(decor && dist(decor, S.monarch) <= (TUNE.clearMarkRange || 170))) { sfx('uiCancel'); closeInspect(); return; }
   if (hit) {
     const hitD = dist(hit, w) - (hit.r || 9);
     const decD = decor ? dist(decor, w) - (decor.r || 16) : 1e9;
     const preferDecor = decor && !S.sel && decD <= hitD + 8;
     if (!preferDecor) {
-      if (S.sel && S.sel.u === hit) clearSel();
-      else setSel(hit);
+      if (S.sel && S.sel.u === hit) { clearSel(); sfx('uiCancel'); }
+      else { setSel(hit); sfx('uiConfirm'); }
       return;
     }
   }
-  if (S.sel) { sendWorker(S.sel.u, w.x, w.y); return; }
+  if (S.sel) { if (sendWorker(S.sel.u, w.x, w.y)) sfx('uiConfirm'); return; }
   if (tryMarkDecor(w.x, w.y, false)) return;
   // tap an enemy to focus it
   let best = null, bd = 45 / scale;
@@ -2466,6 +2486,7 @@ function unmarkClear(obj) {
   obj.marked = false; obj.paid = 0; obj.prog = 0;
   for (const f of S.folk) if (f.job === obj) f.job = null;
   toast(decorKind(obj) === 'rock' ? 'Rock unmarked — coins refunded' : 'Tree unmarked — coin refunded');
+  sfx('uiCancel');
 }
 function markClear(obj) {
   if (!obj) return null;
@@ -2482,6 +2503,7 @@ function markClear(obj) {
   toast(k === 'rock'
     ? `Rock marked — a Builder will break it (drops ${drop} coins)`
     : `Tree marked — a Builder will chop it (drops ${drop} coins)`);
+  sfx('uiConfirm');
   return obj;
 }
 function tryMarkDecor(x, y, mode) {
@@ -2707,7 +2729,11 @@ function tryPlace(type, x, y) {
   if (type === 'demolish') return tryMarkDemo(x, y, true);
   if (type === 'gate') {
     const hit = S.buildings.find(b => b.type === 'wall' && b.owner === 'player' && dist(b, { x, y }) < (b.r || 16) + 14);
-    if (hit) return swapWallForGate(hit);
+    if (hit) {
+      const swapped = swapWallForGate(hit);
+      if (swapped) sfx('uiConfirm');
+      return swapped;
+    }
   }
   const why = placeBlocked(type, x, y);
   if (why) return toast(why, 'bad');
@@ -2715,6 +2741,7 @@ function tryPlace(type, x, y) {
   const b = placeBld(type, x, y);
   const nb = S.folk.filter(f => f.role === 'builder').length;
   toast(nb ? `${NICE[type]} ordered — a Builder is on the way` : `${NICE[type]} ordered — buy a hammer to get a Builder`, nb ? '' : 'bad');
+  sfx('uiConfirm');
   return b;
 }
 function planWallLine(x0, y0, x1, y1) {
@@ -2754,6 +2781,7 @@ function commitWallLine(plan) {
     toast(nb
       ? (n === 1 ? 'Wall ordered — a Builder is on the way' : n + ' walls ordered — Builders will raise them')
       : 'Walls ordered — buy a hammer to get a Builder', nb ? '' : 'bad');
+    sfx('uiConfirm');
   }
   return n;
 }
@@ -3292,7 +3320,7 @@ function requestUpgrade(buildingId, option) {
   const lead = members[0];
   if (!lead) return { ok: false, reason: 'No building' };
   if (option.cancel) {
-    if (lead.upgGroup && lead.upgGroup.prog <= 0) { cancelUpgrade(lead.upgGroup); return { ok: true, cancelled: true }; }
+    if (lead.upgGroup && lead.upgGroup.prog <= 0) { cancelUpgrade(lead.upgGroup); sfx('uiCancel'); return { ok: true, cancelled: true }; }
     return { ok: false, reason: 'Nothing to cancel' };
   }
   if (lead.upgGroup && lead.upgGroup.prog > 0) return { ok: false, lock: 'busy', reason: 'A builder is already working' };
@@ -3306,11 +3334,12 @@ function requestUpgrade(buildingId, option) {
   const started = beginUpgrade(members, need.levelTo, path);
   if (!started.ok) { toast(inspectReason(started) || started.reason, 'bad'); return started; }
   const g = started.group;
-  if (g.paid >= g.cost) { toast('A Builder is already on the way', 'good'); return { ok: true, group: g }; }
+  if (g.paid >= g.cost) { toast('A Builder is already on the way', 'good'); sfx('uiConfirm'); return { ok: true, group: g }; }
   const remain = g.cost - g.paid;
   if (S.coins < remain) { toast('Need ' + remain + ' coins', 'bad'); return { ok: false, lock: 'coins', reason: 'Need ' + remain + ' coins' }; }
   S.coins -= remain;
   payUpgrade(g, remain);
+  sfx('uiConfirm');
   return { ok: true, group: g };
 }
 function requestStock(buildingId) {
@@ -3331,6 +3360,7 @@ function requestStock(buildingId) {
     floatTxt(st.x + 28, st.y - 70, TOOL[st.tool].label + ' ready!', '#d6ffb0');
     toast(`${TOOL[st.tool].label} bought — an idle villager will take it`, 'good');
   }
+  sfx('uiConfirm');
   return { ok: true };
 }
 function requestSwapGate(buildingId) {
@@ -3338,6 +3368,7 @@ function requestSwapGate(buildingId) {
   const wall = buildingById(buildingId);
   if (!wall || wall.type !== 'wall' || wall.owner !== 'player') return { ok: false, reason: 'Not a wall' };
   const out = swapWallForGate(wall);
+  if (out) sfx('uiConfirm');
   return out ? { ok: true } : { ok: false };
 }
 
@@ -3527,6 +3558,7 @@ function dropCoin() {
   S.coins--; S.stats.dropped++;
   S.drops.push({ x: m.x + (Math.random() - .5) * 12, y: m.y + 10 + (Math.random() - .5) * 6, z: 34, vz: -60, landed: false, away: false, age: 0, tryT: 0 });
   floatTxt(m.x + 14, m.y - 50, '-1', '#ffb0a0');
+  sfx('coinDrop');
   return true;
 }
 function claimTarget(d) {
@@ -3598,7 +3630,7 @@ function updateDrops(dt) {
         if (d.noHouse && !d.warned) { d.warned = true; toast('Build a house to hire more', 'bad'); }
       }
     }
-    if ((d.away || d.loot) && d.age > TUNE.pickupGrace && dist(d, m) < 26) { d.dead = true; S.coins++; floatTxt(m.x + 14, m.y - 50, '+1', '#ffd56a'); }
+    if ((d.away || d.loot) && d.age > TUNE.pickupGrace && dist(d, m) < 26) { d.dead = true; S.coins++; floatTxt(m.x + 14, m.y - 50, '+1', '#ffd56a'); sfx('coinPickup'); }
   }
   if (S.drops.some(d => d.dead)) S.drops = S.drops.filter(d => !d.dead);
 }
@@ -4176,6 +4208,8 @@ function startNight() {
     const names = contested().map(r => r.name).join(', ');
     toast(`The Pale Host counters at ${names}!`, 'bad');
   }
+  sfx('night');
+  if (necroNight) sfx('moon');
 }
 function pickWaveSide() {
   const r = rand();
@@ -4211,7 +4245,7 @@ function startDay() {
   S.bloodMoon = false;
   toast(`Dawn! Night ${S.nights} survived — the dead crumble`, 'good');
   resolveClaims();
-  if (S.day % 10 === 9) toast('The Necromancer comes tomorrow night', 'bad');
+  if (S.day % 10 === 9) { toast('The Necromancer comes tomorrow night', 'bad'); sfx('moon'); }
   if (isChallenge()) {
     noteUnlock(S.nights);
     if (S.nights >= (TUNE.challengeNights || 20)) { challengeVictory(); return; }
@@ -4268,7 +4302,11 @@ function damage(e, dmg) {
     e._atkPing = true;
     zoneAct('attack', e.zoneId);
   }
-  if (e.hp > 0) return;
+  if (e.hp > 0) {
+    if (e === S.monarch || e.type === 'archer' || e.type === 'folk') sfx('hit');
+    return;
+  }
+  if (e === S.monarch || e.type === 'undead' || e.type === 'archer' || e.type === 'folk' || e.type === 'core' || e.kind === 'guardian' || e.kind === 'warden') sfx('death');
   if (e.type === 'undead') {
     const coin = e.coin != null ? e.coin : UNDEAD[e.kind].coin;
     S.undead.splice(S.undead.indexOf(e), 1); S.kills++; S.coins += coin;
@@ -4366,6 +4404,7 @@ function requestPlantBanner(zoneId) {
   if (PUI.inspectId && String(PUI.inspectId).slice(0, 5) === 'site-' && +String(PUI.inspectId).slice(5) === r.id) {
     openInspect(r.core);
   }
+  sfx('zone');
   return { ok: true, region: r.id, attempt };
 }
 function failClaim(r) {
@@ -4422,6 +4461,7 @@ function completeClaim(r) {
     zoneAct('claim', zoneKey(myKingdomId(), r.id), { buildings: S.buildings.filter(b => b.region === r.id && b.owner === 'player').map(packBldWorld), wx: pos.x, wy: pos.y, name: r.name, region: r.id });
     publishHomeZones();
   }
+  sfx('zone');
   return true;
 }
 function resolveClaims() {
@@ -4647,6 +4687,7 @@ function update(dt) {
       m.cd = 0.45;
       if (md > 0) {
         S.fx.push({ k: 'slash', x: m.x, y: m.y, tx: tgt.x, ty: tgt.y, t: 0.18, t0: 0.18 });
+        sfx('hit');
         damage(tgt, md);
       }
       if (S.over) return;
@@ -4761,7 +4802,7 @@ function update(dt) {
     else if (a.cd <= 0) {
       let best = null, bd = archerRangeOf();
       for (const e of enemies) { if (!S.undead.includes(e) && !S.guardians.includes(e) && !(e.owner === 'pale')) continue; const dd = dist(e, a); if (dd < bd) { bd = dd; best = e; } }
-      if (best) { a.cd = 0.9; S.fx.push({ k: 'arrow', x: a.x, y: a.y - 8, tx: best.x, ty: best.y - 6, t: 0.22, t0: 0.22, c: '#fff6e0' }); damage(best, archerDamage()); if (S.over) return; }
+      if (best) { a.cd = 0.9; S.fx.push({ k: 'arrow', x: a.x, y: a.y - 8, tx: best.x, ty: best.y - 6, t: 0.22, t0: 0.22, c: '#fff6e0' }); sfx('hit'); damage(best, archerDamage()); if (S.over) return; }
     }
   });
 
@@ -8493,6 +8534,9 @@ window.__bc = {
     return u;
   },
   timeScale: 1, TUNE, dropCoin, workers, housingCap, toggleRally, debug: DEBUG,
+  playSfx(id) { sfx(id); },
+  get muted() { return !!(window.BCSfx && BCSfx.muted); },
+  setMuted(v) { if (window.BCSfx) BCSfx.setMuted(!!v); },
   rand, pickWaveSide, waveEntryPoint, startNight,
   keepLevel, isPlayerKeep, houseSlotsOf, farmCoinsOf, upgradeCostTo, materialReady, mineOwned,
   upgradeNeed, wallConnected, upgradeMembers, beginUpgrade, payUpgrade, cancelUpgrade,

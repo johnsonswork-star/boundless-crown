@@ -70,6 +70,11 @@ button:focus-visible{outline:2px solid #fff6e4;outline-offset:2px}
 #buildMenu button:active{transform:scale(.97)}
 #hWorkers{flex:none;padding:0 12px;height:32px}
 #hWorkers.full{border-color:#ff8d7a}
+#btnMute.hud-btn{flex:0 0 auto;min-width:44px;min-height:44px;padding:0 10px;pointer-events:auto}
+#btnMute .snd-off{display:none}
+#btnMute[aria-pressed="true"]{border-color:#8c7352}
+#btnMute[aria-pressed="true"] .snd-on{display:none}
+#btnMute[aria-pressed="true"] .snd-off{display:block}
 #bar button.sel{background:linear-gradient(#ffe08a,#e2b14a);border-color:#fff6d2;color:#2a1c10}
 #bar button.sel .ico.big,#bar button.sel i{color:#6a4010}
 #bar button:active{transform:scale(.97)}

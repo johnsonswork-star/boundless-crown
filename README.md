@@ -105,8 +105,13 @@ The look is original and procedural (baked terrain plus pre-rendered canvas spri
 - **Effects** include arrow trails, a sword arc, hit flashes, death puffs, coin pops, and a capture ring.
 - Terrain is cached on an offscreen canvas. Sprites, fog, and night lights are pre-rendered so the frame avoids per-entity shadow blurs and gradients. HUD, build-menu, and bottom-bar icons are chunky filled inline SVG (dark rim and a soft highlight), not emoji, so they still show on phones that don't render emoji. Tool-stand badges use the matching bow, hammer, and scythe.
 
+## Sound
+Short effects play for a coin drop, picking a coin up, a monarch or unit hit, a death, nightfall, the blood moon warning, a zone becoming contested or captured, and UI confirm and cancel. There is no music.
+
+The first tap or touch unlocks audio, which iPhone Safari requires. Until that gesture, the game does not create an audio context or play a clip. A Mute button sits in the second HUD row, after the worker count and before the debug skip button. It uses the same pill style as the other HUD readouts. The choice is saved on this device under `localStorage` key `bc:muted` (`1` muted, `0` unmuted) and starts unmuted. While muted, the game stays silent, including after the tab is closed and opened again. The button hides with the rest of the HUD on the title and loadout screens, so a choice made during play still applies the next time you open the game. Files and licenses are listed in `AUDIO_LICENSES.md`.
+
 ## Placeholder / stubbed
-- There is no audio. Challenge unlocks are the only save (localStorage).
+- Challenge unlocks are saved in localStorage (`bc-challenge-unlocks`). The mute choice is saved separately (`bc:muted`).
 - Units: Monarch, Vagrant, Villager, Builder, Farmer, Archer. Scout, Miner, Pikeman and Knight are not in yet. Archers don't hunt animals yet (there are none).
 - Vagrants, villagers, builders, farmers, tool stands, farms, houses, scaffolds, coins and the vagrant camp are procedural sprites in the same warm low-poly style as the rest of the map.
 - The map has no fog of war or terrain.
