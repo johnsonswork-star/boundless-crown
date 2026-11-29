@@ -4,13 +4,25 @@ Phone-first, single-page HTML5 canvas prototype (vanilla JS, no build step, no C
 
 **Play:** https://johnsonswork-star.github.io/boundless-crown/  (add `?seed=123` for a repeatable map)
 
+## Publishing the client
+
+GitHub Pages publishes `main` with Jekyll and writes the commit SHA into the `style.css` and `game.js` URLs (`?v=`). A push to `main` publishes a new asset URL, so iPhone and iPad Safari load that build instead of a cached copy of the previous URL. The `{{ asset_v }}` tags in `index.html` stay as they are; the Pages build fills them in. Opening the folder with a local static server still loads the game. On the published site the title screen shows `Build` and the first 7 characters of the SHA. Pull requests run that same Pages build and fail if the stamp is missing.
+
+The Cloudflare Worker in `/server` is separate. Endless API deploys stay a manual free-plan deploy.
+
+### Confirm a fresh build on iPad
+
+1. Wait until the **pages build and deployment** workflow for that commit is green.
+2. In Safari, open `https://johnsonswork-star.github.io/boundless-crown/?fresh=` plus the short SHA (a query you have not used before). That loads the new HTML, and the HTML points at `style.css` and `game.js` with `?v=` set to the full SHA. A home-screen icon added before this change can keep the old page; open the link in Safari, or remove the icon and add it again.
+3. The title card’s bottom line reads `Build` and those 7 characters. They match the commit the Pages workflow built.
+
 ## Modes
 The title screen offers **Endless** and **Challenge**.
 
 - **Endless** is the original game: survive as long as you can. There is no score and no finish line. It is **signed-in and online only** — create or sign in to a kingdom (name + password) to join the shared world and keep the run on any phone. If the world is unreachable, Endless is not playable; the game says **Endless needs internet. Challenge works offline.** and offers Challenge and Retry. Mid-game disconnects show a reconnecting banner and block input until the world is back. Challenge stays single-player, never talks to the server, and works offline.
 
 ### Accounts and the shared world (Endless, v24)
-Endless talks to a free Cloudflare Worker + D1 backend. The client only knows the public URL `https://boundless-crown-api.pages.dev` (the same Worker is also at `https://boundless-crown.johnsonswork.workers.dev`). Passwords are hashed with PBKDF2-SHA-256 and a unique salt **in the Worker**; they are never stored in plaintext and no secrets live in this repo.
+Endless talks to a free Cloudflare Worker + D1 backend. The client only knows the public URL `https://boundless-crown-api.pages.dev` (the same Worker is also at `https://boundless-crown.johnsonswork.workers.dev`). Passwords are hashed with PBKDF2-SHA-256 and a unique salt **in the Worker**; they are never stored in plaintext and no secrets live in this repo. A push to `main` that changes `server/` deploys the workers.dev Worker from GitHub Actions when `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are set as repository secrets. Pull requests only dry-run that bundle. Setup is in `server/README.md`. The GitHub Pages game and the Pages API host keep their own publish steps.
 
 - Kingdom names are unique (compared case-insensitively, ignoring extra spaces). The server rejects a taken name.
 - Sign-in issues a session token (kept in `sessionStorage` on that phone). Your Endless map, coins, buildings, and villagers are saved to the server so a fresh phone can sign in and restore them.

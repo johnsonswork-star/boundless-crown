@@ -1,0 +1,30 @@
+name: Pages client
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the cache-bust template
+        run: python3 scripts/check-pages-client.py --source
+
+      - name: Build with GitHub Pages Jekyll
+        uses: actions/jekyll-build-pages@v1
+        with:
+          source: .
+          destination: ./_site
+          build_revision: ${{ github.sha }}
+
+      - name: Check the published client
+        env:
+          EXPECT_SHA: ${{ github.sha }}
+        run: python3 scripts/check-pages-client.py --site _site

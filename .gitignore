@@ -1,0 +1,4 @@
+# Local Jekyll output. GitHub Pages builds this on the runner.
+_site/
+.jekyll-cache/
+.sass-cache/
